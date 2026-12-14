@@ -43,6 +43,10 @@ def subprocess_fn(rank, c, temp_dir):
     if rank != 0:
         custom_ops.verbosity = 'none'
 
+    # Cap this process's GPU memory so an over-full GPU raises a normal OOM error
+    # instead of spilling into system RAM.
+    torch.cuda.set_per_process_memory_fraction(0.85, torch.device('cuda', rank))
+
     # Execute training loop.
     training_loop.training_loop(rank=rank, **c)
 
@@ -164,8 +168,8 @@ def main(**kwargs):
     opts = dnnlib.EasyDict(kwargs) # Command line arguments.
     c = dnnlib.EasyDict() # Main config dict.
     c.G_kwargs = dnnlib.EasyDict(class_name=None, z_dim=64, w_dim=128, mapping_kwargs=dnnlib.EasyDict())
-    c.G_opt_kwargs = dnnlib.EasyDict(class_name='torch.optim.Adam', betas=[0,0.99], eps=1e-8)
-    c.D_opt_kwargs = dnnlib.EasyDict(class_name='torch.optim.Adam', betas=[0,0.99], eps=1e-8)
+    c.G_opt_kwargs = dnnlib.EasyDict(class_name='torch.optim.Adam', betas=[0.0,0.99], eps=1e-8)
+    c.D_opt_kwargs = dnnlib.EasyDict(class_name='torch.optim.Adam', betas=[0.0,0.99], eps=1e-8)
     c.data_loader_kwargs = dnnlib.EasyDict(pin_memory=True, prefetch_factor=2)
 
     # Training set.

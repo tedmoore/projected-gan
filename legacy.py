@@ -17,6 +17,7 @@ import torch
 import io
 import dnnlib
 from torch_utils import misc
+import importlib
 
 #----------------------------------------------------------------------------
 
@@ -63,12 +64,35 @@ def load_network_pkl(f, force_fp16=False):
 class _TFNetworkStub(dnnlib.EasyDict):
     pass
 
+def _find_timm_class(module, name):
+    # Old pickles reference timm module paths that were renamed in timm >= 0.9.
+    candidates = [module]
+    if module.startswith('timm.models.layers.'):
+        candidates.append(module.replace('timm.models.layers.', 'timm.layers.', 1))
+    elif module.startswith('timm.models.'):
+        head, _, leaf = module.rpartition('.')
+        candidates.append(f'{head}._{leaf}')
+    for cand in candidates:
+        try:
+            return getattr(importlib.import_module(cand), name)
+        except (ImportError, AttributeError):
+            pass
+    # Last resort: look for the class by name in timm's main namespaces.
+    for cand in ('timm.layers', 'timm.models'):
+        try:
+            return getattr(importlib.import_module(cand), name)
+        except (ImportError, AttributeError):
+            pass
+    raise ModuleNotFoundError(f'Could not resolve {module}.{name} in the installed timm')
+
 class _LegacyUnpickler(pickle.Unpickler):
     def find_class(self, module, name):
         if module == 'dnnlib.tflib.network' and name == 'Network':
             return _TFNetworkStub
         if module == 'torch.storage' and name == '_load_from_bytes':
-            return lambda b: torch.load(io.BytesIO(b), map_location='cpu')
+            return lambda b: torch.load(io.BytesIO(b), map_location='cpu', weights_only=False)
+        if module.startswith('timm.'):
+            return _find_timm_class(module, name)
         return super().find_class(module, name)
 
 #----------------------------------------------------------------------------
