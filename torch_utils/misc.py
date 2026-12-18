@@ -270,4 +270,4 @@ import os
 from datetime import datetime
 
 def get_ckpt_path(run_dir):
-    return os.path.join(run_dir, f'{datetime.now().strftime("%y%m%d_%H%M%S")}-network-snapshot.pkl')
+    return os.path.join(run_dir, 'network-snapshot.pkl')
